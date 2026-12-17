@@ -68,12 +68,20 @@ jobs:
             --option allow-import-from-derivation false \
             '.#packages.x86_64-linux.rkdeveloptool-gui' > /tmp/built-paths
 
-      - name: Push to Cachix
+      - name: Push and pin on Cachix
         if: env.CACHIX_AUTH_TOKEN != '' && (github.event_name != 'schedule' || steps.update.outputs.changed == 'true')
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         run: |
+          set -euo pipefail
           cachix push uontabc < /tmp/built-paths
+          out_path=$(head -n 1 /tmp/built-paths)
+          current_pin=$(cachix pins get uontabc rkdeveloptool-gui --json 2>/dev/null | jq -r '.lastRevision.storePath // empty' || true)
+          if [ "$current_pin" != "$out_path" ]; then
+            cachix pin uontabc rkdeveloptool-gui "$out_path" --keep-revisions 2
+          else
+            echo "Pin rkdeveloptool-gui already points to ${out_path}."
+          fi
 
       - name: Commit and push updated flake.lock
         if: github.event_name == 'schedule' && steps.update.outputs.changed == 'true'
